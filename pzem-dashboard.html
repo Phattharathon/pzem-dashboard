@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แดชบอร์ดวัดค่าไฟฟ้า PZEM-004T</title>
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- โหลด Chart.js สำหรับการสร้างกราฟ -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <style>
+        /* ตั้งค่าฟอนต์หลัก */
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 md:p-8">
+
+    <!-- ส่วนหัว (Header) -->
+    <div class="max-w-7xl mx-auto mb-8">
+        <h1 class="text-4xl font-extrabold text-gray-800 tracking-tight">
+            ⚡ แดชบอร์ดวัดค่าไฟฟ้าเรียลไทม์
+        </h1>
+        <p class="text-gray-500 mt-2">
+            ข้อมูลจาก PZEM-004T ผ่าน ESP8266 และ Google Sheet. อัปเดตทุก 5 วินาที
+        </p>
+        <p id="last-update" class="text-sm text-gray-400 mt-1">
+            เวลาอัปเดตล่าสุด: กำลังโหลด...
+        </p>
+    </div>
+
+    <!-- ส่วนแสดงตัวเลขล่าสุด -->
+    <div id="latest-values" class="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+        <!-- Card 1: Voltage -->
+        <div class="bg-white p-4 rounded-xl shadow-lg border-b-4 border-blue-500">
+            <p class="text-sm font-semibold text-gray-500">แรงดัน (V)</p>
+            <p id="val-V" class="text-3xl font-bold text-blue-800 mt-1">0.00</p>
+            <span class="text-xs text-gray-400">Volt (V)</span>
+        </div>
+        <!-- Card 2: Current -->
+        <div class="bg-white p-4 rounded-xl shadow-lg border-b-4 border-red-500">
+            <p class="text-sm font-semibold text-gray-500">กระแส (I)</p>
+            <p id="val-I" class="text-3xl font-bold text-red-800 mt-1">0.000</p>
+            <span class="text-xs text-gray-400">Ampere (A)</span>
+        </div>
+        <!-- Card 3: Power -->
+        <div class="bg-white p-4 rounded-xl shadow-lg border-b-4 border-green-500">
+            <p class="text-sm font-semibold text-gray-500">กำลัง (P)</p>
+            <p id="val-P" class="text-3xl font-bold text-green-800 mt-1">0.00</p>
+            <span class="text-xs text-gray-400">Watt (W)</span>
+        </div>
+        <!-- Card 4: Energy -->
+        <div class="bg-white p-4 rounded-xl shadow-lg border-b-4 border-yellow-500">
+            <p class="text-sm font-semibold text-gray-500">พลังงานสะสม (E)</p>
+            <p id="val-E" class="text-3xl font-bold text-yellow-800 mt-1">0.000</p>
+            <span class="text-xs text-gray-400">kWh</span>
+        </div>
+        <!-- Card 5: Frequency -->
+        <div class="bg-white p-4 rounded-xl shadow-lg border-b-4 border-purple-500">
+            <p class="text-sm font-semibold text-gray-500">ความถี่ (F)</p>
+            <p id="val-F" class="text-3xl font-bold text-purple-800 mt-1">0.0</p>
+            <span class="text-xs text-gray-400">Hertz (Hz)</span>
+        </div>
+        <!-- Card 6: Power Factor -->
+        <div class="bg-white p-4 rounded-xl shadow-lg border-b-4 border-teal-500">
+            <p class="text-sm font-semibold text-gray-500">เพาเวอร์แฟกเตอร์ (PF)</p>
+            <p id="val-PF" class="text-3xl font-bold text-teal-800 mt-1">0.00</p>
+            <span class="text-xs text-gray-400">PF</span>
+        </div>
+    </div>
+
+    <!-- ส่วนแสดงกราฟ (Grid Layout for Charts) -->
+    <div id="charts-grid" class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- Chart 1: Voltage -->
+        <div class="bg-white p-4 rounded-xl shadow-lg">
+            <h3 class="font-semibold text-lg mb-2 text-blue-700">Voltage Trend (V)</h3>
+            <canvas id="chart-V"></canvas>
+        </div>
+
+        <!-- Chart 2: Current -->
+        <div class="bg-white p-4 rounded-xl shadow-lg">
+            <h3 class="font-semibold text-lg mb-2 text-red-700">Current Trend (I)</h3>
+            <canvas id="chart-I"></canvas>
+        </div>
+
+        <!-- Chart 3: Power -->
+        <div class="bg-white p-4 rounded-xl shadow-lg">
+            <h3 class="font-semibold text-lg mb-2 text-green-700">Power Trend (P)</h3>
+            <canvas id="chart-P"></canvas>
+        </div>
+
+        <!-- Chart 4: Energy (Trend not meaningful, use as cumulative plot) -->
+        <div class="bg-white p-4 rounded-xl shadow-lg">
+            <h3 class="font-semibold text-lg mb-2 text-yellow-700">Energy Trend (E)</h3>
+            <canvas id="chart-E"></canvas>
+        </div>
+        
+        <!-- Chart 5: Frequency -->
+        <div class="bg-white p-4 rounded-xl shadow-lg">
+            <h3 class="font-semibold text-lg mb-2 text-purple-700">Frequency Trend (F)</h3>
+            <canvas id="chart-F"></canvas>
+        </div>
+        
+        <!-- Chart 6: Power Factor -->
+        <div class="bg-white p-4 rounded-xl shadow-lg">
+            <h3 class="font-semibold text-lg mb-2 text-teal-700">Power Factor Trend (PF)</h3>
+            <canvas id="chart-PF"></canvas>
+        </div>
+        
+    </div>
+
+    <!-- JavaScript สำหรับการดึงข้อมูลและแสดงกราฟ -->
+    <script>
+        // *** 1. กำหนดค่า Google Apps Script ***
+        // *** แก้ไข GOOGLE_SCRIPT_ID ตรงนี้ด้วย ID ล่าสุดของคุณ ***
+        const GOOGLE_SCRIPT_ID = "AKfycbyDHsB_NwPxWqdHQLK2rJLQI_GJ_FPTT-P4isC_jiV0LeQqEy-xCVW2_oarx-rpcMO-"; 
+        const API_URL = `https://script.google.com/macros/s/${GOOGLE_SCRIPT_ID}/exec?action=read`;
+        
+        const REFRESH_INTERVAL = 5000; // 5 วินาที (5000ms)
+
+        const chartConfig = {
+            'V': { label: 'แรงดัน (V)', color: 'rgba(59, 130, 246, 1)', unit: 'V' },
+            'I': { label: 'กระแส (A)', color: 'rgba(239, 68, 68, 1)', unit: 'A' },
+            'P': { label: 'กำลัง (W)', color: 'rgba(16, 185, 129, 1)', unit: 'W' },
+            'E': { label: 'พลังงานสะสม (kWh)', color: 'rgba(245, 158, 11, 1)', unit: 'kWh' },
+            'F': { label: 'ความถี่ (Hz)', color: 'rgba(168, 85, 247, 1)', unit: 'Hz' },
+            'PF': { label: 'เพาเวอร์แฟกเตอร์ (PF)', color: 'rgba(20, 184, 166, 1)', unit: 'PF' },
+        };
+
+        let charts = {}; // เก็บอ็อบเจกต์ Chart.js
+
+        // ฟังก์ชันเริ่มต้นสร้างกราฟเปล่า
+        function initializeCharts() {
+            Object.keys(chartConfig).forEach(key => {
+                const ctx = document.getElementById(`chart-${key}`).getContext('2d');
+                charts[key] = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: [],
+                        datasets: [{
+                            label: chartConfig[key].label,
+                            data: [],
+                            borderColor: chartConfig[key].color,
+                            backgroundColor: chartConfig[key].color.replace('1)', '0.1)'),
+                            borderWidth: 2,
+                            tension: 0.3,
+                            fill: true,
+                            pointRadius: 3
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        scales: {
+                            x: {
+                                display: true,
+                                title: { display: true, text: 'เวลา (Timestamp)' }
+                            },
+                            y: {
+                                display: true,
+                                title: { display: true, text: chartConfig[key].unit },
+                                beginAtZero: false
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false }
+                        }
+                    }
+                });
+            });
+        }
+
+        // ฟังก์ชันดึงข้อมูลจาก Google Apps Script
+        async function fetchDataAndRender() {
+            document.getElementById('last-update').textContent = `เวลาอัปเดตล่าสุด: กำลังดึงข้อมูล...`;
+            
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const rawData = await response.json();
+
+                if (rawData.length === 0 || rawData.status) {
+                     document.getElementById('last-update').textContent = `เวลาอัปเดตล่าสุด: ไม่มีข้อมูล หรือเกิดข้อผิดพลาดในการอ่านข้อมูล`;
+                     return;
+                }
+
+                // 1. อัปเดตตัวเลขล่าสุด (Latest Values)
+                const latestData = rawData[rawData.length - 1];
+                document.getElementById('val-V').textContent = parseFloat(latestData.V).toFixed(2);
+                document.getElementById('val-I').textContent = parseFloat(latestData.I).toFixed(3);
+                document.getElementById('val-P').textContent = parseFloat(latestData.P).toFixed(2);
+                document.getElementById('val-E').textContent = parseFloat(latestData.E).toFixed(3);
+                document.getElementById('val-F').textContent = parseFloat(latestData.F).toFixed(1);
+                document.getElementById('val-PF').textContent = parseFloat(latestData.PF).toFixed(2);
+
+                // 2. เตรียมข้อมูลสำหรับกราฟ
+                const labels = rawData.map(item => {
+                    const date = new Date(item.Timestamp);
+                    return date.toLocaleTimeString('th-TH'); // ใช้เวลาท้องถิ่นเป็น Label
+                });
+
+                // 3. อัปเดตกราฟแต่ละตัว
+                Object.keys(chartConfig).forEach(key => {
+                    const dataValues = rawData.map(item => parseFloat(item[key]));
+                    
+                    charts[key].data.labels = labels;
+                    charts[key].data.datasets[0].data = dataValues;
+                    charts[key].update('none'); // ใช้ 'none' เพื่อป้องกัน animation เมื่อ update
+                });
+
+                // 4. อัปเดตสถานะ
+                document.getElementById('last-update').textContent = `เวลาอัปเดตล่าสุด: ${new Date().toLocaleTimeString('th-TH')} (อัตโนมัติทุก ${REFRESH_INTERVAL / 1000} วิ)`;
+
+            } catch (error) {
+                console.error("Fetch Error:", error);
+                document.getElementById('last-update').textContent = `เวลาอัปเดตล่าสุด: Error! ไม่สามารถเชื่อมต่อกับ Google Script ได้`;
+            }
+        }
+
+        // เริ่มต้นการทำงาน
+        window.onload = function () {
+            initializeCharts();
+            fetchDataAndRender(); // ดึงข้อมูลครั้งแรกทันที
+            
+            // ตั้งค่าให้ดึงข้อมูลซ้ำทุก 5 วินาที (ตาม REFRESH_INTERVAL)
+            setInterval(fetchDataAndRender, REFRESH_INTERVAL); 
+        };
+    </script>
+</body>
+</html>
